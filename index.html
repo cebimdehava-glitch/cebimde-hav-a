@@ -1,0 +1,435 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS | Hybrid Weather System</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#061222;--panel:#0c2038;--panel2:#112c4b;--line:#234565;--blue:#168de0;--cyan:#55caff;--muted:#91abc5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#edf6ff;font-family:Arial,sans-serif}
+header{height:76px;padding:0 22px;background:#091a30;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:27px;font-weight:900;letter-spacing:4px}.logo span{color:var(--cyan)}
+.sub{font-size:10px;color:var(--muted);letter-spacing:1.5px;margin-top:4px}
+.status{font-size:11px;color:#7ee0ad}
+main{max-width:1500px;margin:auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:13px}
+h1{font-size:19px;margin:0}.muted{font-size:11px;color:var(--muted)}
+.controls{display:flex;gap:7px;flex-wrap:wrap}
+button,select{background:var(--panel2);color:white;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+button.active{background:#075b99;border-color:#42b8ff}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:13px}
+#map{height:650px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#08182a}
+.side{display:flex;flex-direction:column;gap:11px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px}
+.card h3{font-size:12px;letter-spacing:.8px;margin:0 0 12px}
+.big{font-size:31px;font-weight:800;color:var(--cyan);margin:9px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metric{background:var(--panel2);padding:10px;border-radius:8px}
+.metric span{display:block;font-size:10px;color:var(--muted);margin-bottom:6px}
+.metric strong{font-size:14px}
+#message{font-size:11px;color:var(--muted);line-height:1.5;margin-top:10px}
+#radarTime{margin-top:8px}
+input[type=range]{width:100%;accent-color:var(--cyan)}
+.radarbuttons{display:flex;gap:7px;margin-top:9px}
+.radarbuttons button{flex:1}
+.footer{font-size:10px;color:var(--muted);line-height:1.7;margin-top:13px}
+a{color:#75caff}
+.leaflet-control-attribution{font-size:9px!important}
+@media(max-width:900px){.layout{grid-template-columns:1fr}#map{height:55vh;min-height:390px}.side{display:grid;grid-template-columns:1fr 1fr}}
+@media(max-width:560px){main{padding:9px}header{padding:0 13px}.logo{font-size:23px}#map{height:53vh;min-height:360px}.side{display:flex}}
+</style>
+</head>
+<body>
+<header>
+ <div>
+  <div class="logo">AT<span>LAS</span></div>
+  <div class="sub">HYBRID WEATHER PREDICTION SYSTEM</div>
+ </div>
+ <div class="status" id="status">● BAŞLATILIYOR</div>
+</header>
+
+<main>
+ <div class="top">
+  <div>
+   <h1>ATLAS Regional Forecast</h1>
+   <div class="muted">İstanbul · Kocaeli · Yalova · Sakarya · Tekirdağ · Bursa</div>
+  </div>
+  <div class="controls">
+   <button class="active" data-layer="precipitation">Yağış</button>
+   <button data-layer="temperature">Sıcaklık</button>
+   <button data-layer="cloud">Bulut</button>
+   <button data-layer="wind">Rüzgâr</button>
+  </div>
+ </div>
+
+ <div class="layout">
+  <div>
+   <div id="map"></div>
+  </div>
+  <aside class="side">
+   <section class="card">
+    <h3>ATLAS HİBRİT TAHMİNİ</h3>
+    <div id="place">Haritada bir nokta seç</div>
+    <div class="muted" id="coords">İstanbul ve yakın çevresi</div>
+    <div class="big" id="mainValue">—</div>
+    <div class="muted" id="mainLabel">Tahmin sonucu</div>
+    <div id="message">Haritaya tıklayarak seçtiğin konum için ATLAS tahmini oluştur.</div>
+   </section>
+
+   <section class="card">
+    <h3>ATLAS ATMOSFER ANALİZİ</h3>
+    <div class="grid">
+     <div class="metric"><span>Yağış</span><strong id="rain">—</strong></div>
+     <div class="metric"><span>Yağış türü</span><strong id="type">—</strong></div>
+     <div class="metric"><span>Sıcaklık</span><strong id="temp">—</strong></div>
+     <div class="metric"><span>Bulutluluk</span><strong id="cloud">—</strong></div>
+     <div class="metric"><span>Rüzgâr</span><strong id="wind">—</strong></div>
+     <div class="metric"><span>Rüzgâr yönü</span><strong id="direction">—</strong></div>
+     <div class="metric"><span>Nem</span><strong id="humidity">—</strong></div>
+     <div class="metric"><span>Basınç</span><strong id="pressure">—</strong></div>
+    </div>
+   </section>
+
+   <section class="card">
+    <h3>TAHMİN ZAMANI</h3>
+    <select id="time" style="width:100%"><option value="0">Veri bekleniyor</option></select>
+    <div class="muted" style="margin-top:8px">Saat değiştikçe ATLAS sonuçları yeniden hesaplanır.</div>
+   </section>
+
+   <section class="card">
+    <h3>GERÇEK RADAR ZAMAN AKIŞI</h3>
+    <div class="muted" id="radarTime">Radar verisi bekleniyor...</div>
+    <input id="radarSlider" type="range" min="0" max="0" value="0">
+    <div class="radarbuttons">
+     <button id="previous">◀</button>
+     <button id="play">▶ Oynat</button>
+     <button id="next">▶</button>
+    </div>
+   </section>
+
+   <section class="card">
+    <h3>ATLAS MODEL BİRLEŞTİRME</h3>
+    <div class="metric"><span>GFS ağırlığı</span><strong>%50</strong></div>
+    <div class="metric" style="margin-top:7px"><span>ECMWF ağırlığı</span><strong>%50</strong></div>
+    <div class="muted" style="margin-top:9px">Model sonuçları ATLAS tarafından birleştirilir. Ağırlıklar ilk prototipte sabittir.</div>
+   </section>
+  </aside>
+ </div>
+
+ <div class="footer">
+  Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> ·
+  Tahmin verileri: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> ·
+  Harita: © OpenStreetMap © CARTO.
+  Radar ve veri servislerinin kullanım koşulları geçerlidir.
+ </div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+"use strict";
+
+const bounds=L.latLngBounds([40.35,27.40],[41.65,30.75]);
+const map=L.map("map",{
+ center:[41.02,29.05],zoom:7,minZoom:7,maxZoom:7,
+ maxBounds:bounds,maxBoundsViscosity:1
+});
+
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{
+ subdomains:"abcd",maxZoom:19,
+ attribution:"© OpenStreetMap © CARTO"
+}).addTo(map);
+
+let radarLayer=null,frames=[],frameIndex=0,radarTimer=null;
+let selectedMarker=null,selectedPoint=null,selectedData=null;
+let activeLayer="precipitation",gridMarkers=[];
+let requestId=0;
+const $=id=>document.getElementById(id);
+
+const locations=[
+ ["İstanbul",41.0082,28.9784],
+ ["Gebze",40.8028,29.4307],
+ ["Kocaeli",40.7654,29.9408],
+ ["Yalova",40.6500,29.2667],
+ ["Sakarya",40.6940,30.4358],
+ ["Tekirdağ",40.9780,27.5110],
+ ["Bursa",40.1885,29.0610],
+ ["Silivri",41.0730,28.2460],
+ ["Şile",41.1755,29.6133]
+];
+
+const variables=[
+ "temperature_2m","relative_humidity_2m","precipitation",
+ "rain","snowfall","cloud_cover","pressure_msl",
+ "wind_speed_10m","wind_direction_10m"
+];
+
+function status(s){$("status").textContent="● "+s}
+function fmt(v,u="",d=1){return v==null?"—":Number(v).toFixed(d)+u}
+function dir(v){
+ if(v==null)return "—";
+ return ["K","KD","D","GD","G","GB","B","KB"][Math.round(v/45)%8];
+}
+function blend(a,b){
+ if(a==null&&b==null)return null;
+ if(a==null)return b;
+ if(b==null)return a;
+ return a*.5+b*.5;
+}
+function at(data,key,i){return data?.hourly?.[key]?.[i]??null}
+
+function makeAtlas(gfs,ecmwf){
+ const h={};
+ variables.forEach(key=>{
+  h[key]=blend(at(gfs,key,0),at(ecmwf,key,0));
+ });
+ return h;
+}
+function color(value,layer){
+ if(value==null)return "#64748b";
+ if(layer==="precipitation"){
+  if(value<.1)return "#426080";
+  if(value<1)return "#238be0";
+  if(value<3)return "#19b7a5";
+  if(value<8)return "#e6c34b";
+  return "#f07837";
+ }
+ if(layer==="temperature"){
+  if(value<0)return "#849bff";
+  if(value<5)return "#43b8ed";
+  if(value<15)return "#35b68b";
+  if(value<25)return "#e3c34d";
+  return "#ed7441";
+ }
+ if(layer==="cloud"){
+  if(value<25)return "#31557c";
+  if(value<50)return "#6685a6";
+  if(value<75)return "#a5b7ca";
+  return "#e6edf4";
+ }
+ if(value<10)return "#28b99c";
+ if(value<25)return "#e0c34b";
+ if(value<40)return "#e98a42";
+ return "#e65353";
+}
+function layerValue(h){
+ return h?.[activeLayer==="cloud"?"cloud_cover":
+ activeLayer==="wind"?"wind_speed_10m":activeLayer]??null;
+}
+function layerText(h){
+ const v=layerValue(h);
+ const units={precipitation:" mm",temperature_2m:" °C",cloud_cover:"%",wind_speed_10m:" km/sa"};
+ const key=activeLayer==="cloud"?"cloud_cover":activeLayer==="wind"?"wind_speed_10m":activeLayer;
+ return fmt(v,units[key]||"");
+}
+function drawMarker(lat,lon,h,name){
+ const value=layerValue(h);
+ const marker=L.circleMarker([lat,lon],{
+  radius:9,color:"#dff5ff",weight:1,
+  fillColor:color(value,activeLayer),fillOpacity:.92
+ }).addTo(map);
+ marker.bindTooltip(`${name}: ${layerText(h)}`);
+ marker.on("click",()=>selectPoint(lat,lon,name));
+ gridMarkers.push(marker);
+}
+function redrawGrid(){
+ gridMarkers.forEach(m=>map.removeLayer(m));
+ gridMarkers=[];
+ gridData.forEach(p=>drawMarker(p.lat,p.lon,p.data,p.name));
+}
+let gridData=[];
+
+async function getModel(endpoint,lat,lon){
+ const url=new URL(endpoint);
+ url.searchParams.set("latitude",lat);
+ url.searchParams.set("longitude",lon);
+ url.searchParams.set("hourly",variables.join(","));
+ url.searchParams.set("forecast_days","3");
+ url.searchParams.set("timezone","Europe/Istanbul");
+ url.searchParams.set("wind_speed_unit","kmh");
+ const r=await fetch(url);
+ if(!r.ok)throw new Error("Model servisi yanıt vermedi: "+endpoint);
+ return r.json();
+}
+async function getAtlas(lat,lon){
+ const [gfs,ecmwf]=await Promise.all([
+  getModel("https://api.open-meteo.com/v1/gfs",lat,lon),
+  getModel("https://api.open-meteo.com/v1/ecmwf",lat,lon)
+ ]);
+ return {gfs,ecmwf};
+}
+function typeOf(h,i){
+ const snow=h.snowfall?.[i]||0;
+ const rain=h.rain?.[i]||0;
+ const total=h.precipitation?.[i]||0;
+ if(snow>0)return "Kar";
+ if(rain>0)return "Yağmur";
+ if(total>0)return "Yağış";
+ return "Yağış beklenmiyor";
+}
+function render(){
+ if(!selectedData)return;
+ const i=Number($("time").value)||0;
+ const h=selectedData.hourly;
+ const get=k=>h[k]?.[i]??null;
+ const temp=get("temperature_2m"),rain=get("precipitation");
+ const cloud=get("cloud_cover"),wind=get("wind_speed_10m");
+ $("rain").textContent=fmt(rain," mm");
+ $("type").textContent=typeOf(h,i);
+ $("temp").textContent=fmt(temp," °C");
+ $("cloud").textContent=fmt(cloud,"%",0);
+ $("wind").textContent=fmt(wind," km/sa");
+ $("direction").textContent=dir(get("wind_direction_10m"));
+ $("humidity").textContent=fmt(get("relative_humidity_2m"),"%",0);
+ $("pressure").textContent=fmt(get("pressure_msl")," hPa",0);
+
+ const keys={precipitation:"precipitation",temperature:"temperature_2m",
+ cloud:"cloud_cover",wind:"wind_speed_10m"};
+ const key=keys[activeLayer];
+ const units={precipitation:" mm",temperature:" °C",cloud:"%",wind:" km/sa"};
+ $("mainValue").textContent=fmt(get(key),units[activeLayer]);
+ $("mainLabel").textContent={
+  precipitation:"ATLAS hesaplamalı yağış tahmini",
+  temperature:"ATLAS hesaplamalı sıcaklık tahmini",
+  cloud:"ATLAS hesaplamalı bulutluluk",
+  wind:"ATLAS hesaplamalı rüzgâr hızı"
+ }[activeLayer];
+ $("message").textContent=
+  "ATLAS Blend 0.1 · GFS ve ECMWF eşit ağırlıklı birleştirildi. Seçilen zaman: "+
+  $("time").selectedOptions[0].text;
+}
+$("time").addEventListener("change",render);
+
+async function selectPoint(lat,lon,name="Seçilen konum"){
+ const id=++requestId;
+ selectedPoint={lat,lon,name};
+ $("place").textContent=name;
+ $("coords").textContent=lat.toFixed(3)+"° N · "+lon.toFixed(3)+"° E";
+ $("mainValue").textContent="…";
+ $("message").textContent="GFS ve ECMWF verileri alınıyor, ATLAS hesaplıyor…";
+ if(selectedMarker)map.removeLayer(selectedMarker);
+ selectedMarker=L.circleMarker([lat,lon],{
+  radius:10,color:"#fff",weight:2,fillColor:"#00aaff",fillOpacity:1
+ }).addTo(map);
+ try{
+  const result=await getAtlas(lat,lon);
+  if(id!==requestId)return;
+  const times=result.gfs.hourly.time;
+  const h={};
+  variables.forEach(key=>{
+   const a=result.gfs.hourly[key]||[];
+   const b=result.ecmwf.hourly[key]||[];
+   h[key]=a.map((v,i)=>blend(v,b[i]??null));
+  });
+  selectedData={hourly:h};
+  const select=$("time");
+  select.innerHTML="";
+  const now=Date.now();
+  let start=times.findIndex(t=>new Date(t).getTime()>=now-30*60*1000);
+  if(start<0)start=0;
+  times.forEach((t,i)=>{
+   if(i<start)return;
+   const o=document.createElement("option");
+   o.value=i;
+   o.textContent=new Date(t).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+   select.appendChild(o);
+  });
+  select.value=String(start);
+  render();
+  status("ATLAS TAHMİNİ HAZIR");
+ }catch(e){
+  if(id!==requestId)return;
+  $("message").textContent="Model verisi alınamadı. İnternet bağlantısını veya API durumunu kontrol et.";
+  $("mainValue").textContent="—";
+  status("MODEL VERİSİ BEKLENİYOR");
+  console.error(e);
+ }
+}
+
+async function loadGrid(){
+ $("message").textContent="Bölgesel ATLAS tahmin alanı hazırlanıyor…";
+ const results=await Promise.allSettled(locations.map(async loc=>{
+  const [name,lat,lon]=loc;
+  const result=await getAtlas(lat,lon);
+  const h={};
+  variables.forEach(key=>{
+   h[key]=blend(result.gfs.hourly[key]?.[0],result.ecmwf.hourly[key]?.[0]);
+  });
+  return {name,lat,lon,data:h};
+ }));
+ gridData=results.filter(x=>x.status==="fulfilled").map(x=>x.value);
+ redrawGrid();
+ if(gridData.length)status("ATLAS BÖLGESEL VERİLER HAZIR");
+ else status("BÖLGESEL VERİ ALINAMADI");
+}
+
+let radarHost="https://tilecache.rainviewer.com";
+async function showFrame(){
+ if(!frames.length)return;
+ const f=frames[frameIndex];
+ if(radarLayer)map.removeLayer(radarLayer);
+ radarLayer=L.tileLayer(
+  `${radarHost}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
+  {opacity:.78,minZoom:0,maxZoom:7,maxNativeZoom:7,
+   attribution:'Radar © <a href="https://www.rainviewer.com/" target="_blank">RainViewer</a>'}
+ ).addTo(map);
+ radarLayer.bringToBack();
+ $("radarSlider").value=frameIndex;
+ $("radarTime").textContent="Radar karesi: "+new Date(f.time*1000).toLocaleString("tr-TR");
+}
+async function loadRadar(){
+ try{
+  const r=await fetch("https://api.rainviewer.com/public/weather-maps.json");
+  if(!r.ok)throw new Error("Radar servisi yanıt vermedi");
+  const data=await r.json();
+  radarHost=data.host;
+  frames=data.radar?.past||[];
+  if(!frames.length)throw new Error("Radar karesi bulunamadı");
+  $("radarSlider").max=frames.length-1;
+  frameIndex=frames.length-1;
+  await showFrame();
+ }catch(e){
+  $("radarTime").textContent="Radar servisine şu anda erişilemiyor.";
+  console.error(e);
+ }
+}
+function stop(){
+ if(radarTimer)clearInterval(radarTimer);
+ radarTimer=null;$("play").textContent="▶ Oynat";
+}
+$("radarSlider").addEventListener("input",e=>{
+ frameIndex=Number(e.target.value);showFrame();
+});
+$("previous").onclick=()=>{stop();frameIndex=Math.max(0,frameIndex-1);showFrame()};
+$("next").onclick=()=>{stop();frameIndex=Math.min(frames.length-1,frameIndex+1);showFrame()};
+$("play").onclick=()=>{
+ if(radarTimer){stop();return}
+ if(!frames.length)return;
+ $("play").textContent="Ⅱ Duraklat";
+ radarTimer=setInterval(()=>{
+  frameIndex=(frameIndex+1)%frames.length;showFrame();
+ },900);
+};
+
+document.querySelectorAll("[data-layer]").forEach(btn=>{
+ btn.onclick=()=>{
+  activeLayer=btn.dataset.layer;
+  document.querySelectorAll("[data-layer]").forEach(b=>b.classList.toggle("active",b===btn));
+  redrawGrid();
+  render();
+ };
+});
+
+map.on("click",e=>{
+ if(bounds.contains(e.latlng))selectPoint(e.latlng.lat,e.latlng.lng);
+});
+
+loadRadar();
+loadGrid();
+})();
+</script>
+</body>
+</html>
