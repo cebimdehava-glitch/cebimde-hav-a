@@ -1,0 +1,15 @@
+CEBIMDE HAVA — PWA KURULUM PAKETI (cebimdehava.xyz)
+====================================================
+
+Paket Icerigi:
+- index.html      : Manifest ve Service Worker baglantili tam arayuz
+- manifest.json   : Uygulama adi, tema rengi ve ikon ayarlari
+- sw.js           : Cevrimdisi destekli Service Worker
+- icon-192.png    : Android / Chrome uygulama ikonu (192x192)
+- icon-512.png    : Buyuk yukleme ekrani ikonu (512x512)
+
+Kurulum Adimlari:
+1. Tum dosyalari alan adinin kok dizinine (public_html / dist) yukle.
+2. Sitenin HTTPS ile acildigindan emin ol (PWA icin zorunludur).
+3. Groq API anahtarini guvenlik icin istemci koduna yazma; mumkunse bir sunucu/Worker proxy kullan.
+4. Telefondan siteyi acip "Ana Ekrana Ekle" secenegiyle uygulama gibi yukleyebilirsin.
