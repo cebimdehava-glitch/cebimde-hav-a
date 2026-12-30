@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cebimde Hava Widget</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; padding: 12px;
+      background: linear-gradient(135deg, #071229 0%, #0f172a 100%);
+      color: #f8fafc;
+    }
+    body.light {
+      background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+      color: #0f172a;
+    }
+    .card {
+      width: 100%; max-width: 340px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .ico {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: rgba(56, 189, 248, 0.18);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; flex-shrink: 0;
+    }
+    .city { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .desc { font-size: 11px; opacity: 0.78; margin-top: 2px; }
+    .temp { font-size: 28px; font-weight: 800; line-height: 1; }
+    .meta {
+      display: none; font-size: 11px; opacity: 0.8;
+      padding-top: 8px; border-top: 1px solid rgba(148,163,184,0.25);
+      justify-content: space-between;
+    }
+    body.card-size .meta { display: flex; }
+    .foot {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10px; opacity: 0.6;
+    }
+    .foot a { color: inherit; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="left">
+        <div id="ico" class="ico">⛅</div>
+        <div style="min-width:0">
+          <div id="city" class="city">İstanbul</div>
+          <div id="desc" class="desc">Yükleniyor...</div>
+        </div>
+      </div>
+      <div id="temp" class="temp">--°</div>
+    </div>
+    <div class="meta">
+      <span id="hum">Nem: --%</span>
+      <span id="wind">Rüzgâr: -- km/sa</span>
+      <span id="feels">Hissedilen: --°</span>
+    </div>
+    <div class="foot">
+      <span id="updated">Canlı veri</span>
+      <a href="https://cebimdehava.xyz" target="_blank" rel="noopener noreferrer">cebimdehava.xyz ↗</a>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const cityName = (params.get('city') || 'İstanbul').trim();
+    const theme = params.get('theme') === 'light' ? 'light' : 'dark';
+    const size = params.get('size') === 'card' ? 'card' : 'compact';
+    const unit = params.get('unit') === 'F' ? 'F' : 'C';
+    if (theme === 'light') document.body.classList.add('light');
+    if (size === 'card') document.body.classList.add('card-size');
+    document.getElementById('city').textContent = cityName;
+
+    function fmtT(c) {
+      return unit === 'F' ? `${Math.round(c * 9/5 + 32)}°` : `${Math.round(c)}°`;
+    }
+    function wmo(code) {
+      if (code === 0) return ['☀️', 'açık'];
+      if (code === 1 || code === 2) return ['⛅', 'parçalı bulutlu'];
+      if (code === 3) return ['☁️', 'çok bulutlu'];
+      if (code === 45 || code === 48) return ['🌫️', 'sisli'];
+      if ([51,53,55,61,63,65,80,81,82].includes(code)) return ['🌧️', 'yağmurlu'];
+      if ([71,73,75,77,85,86].includes(code)) return ['❄️', 'karlı'];
+      if ([95,96,99].includes(code)) return ['⛈️', 'sağanak'];
+      return ['⛅', 'parçalı bulutlu'];
+    }
+    async function load() {
+      try {
+        const gRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1&language=tr&countryCode=TR`);
+        const gData = await gRes.json();
+        const loc = gData?.results?.[0];
+        const lat = loc?.latitude ?? 41.0082;
+        const lon = loc?.longitude ?? 28.9784;
+        const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&timezone=Europe%2FIstanbul`);
+        const wData = await wRes.json();
+        const cur = wData.current;
+        const [ico, desc] = wmo(cur.weather_code);
+        document.getElementById('ico').textContent = ico;
+        document.getElementById('desc').textContent = desc;
+        document.getElementById('temp').textContent = fmtT(cur.temperature_2m);
+        document.getElementById('hum').textContent = `Nem: %${Math.round(cur.relative_humidity_2m)}`;
+        document.getElementById('wind').textContent = `Rüzgâr: ${Math.round(cur.wind_speed_10m)} km/sa`;
+        document.getElementById('feels').textContent = `Hissedilen: ${fmtT(cur.apparent_temperature)}`;
+        const now = new Date();
+        document.getElementById('updated').textContent = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        document.getElementById('desc').textContent = 'Veri alınamadı';
+      }
+    }
+    load();
+  </script>
+</body>
+</html>
